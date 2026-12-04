@@ -88,6 +88,9 @@ const sitemapTxt = assertFileExists('sitemap.txt');
 const robotsTxt = assertFileExists('robots.txt');
 assertFileExists('.nojekyll');
 assertFileExists('google4d70833c24660d95.html');
+assertFileExists('favicon.svg');
+assertFileExists('og-card.png');
+assertFileExists('9f4c2a8e7b1d6053a9e24c8b1f7d3a6e.txt');
 
 if (!homeHtml.includes('<h1')) {
   fail('Homepage out/index.html missing <h1>');
@@ -137,8 +140,8 @@ for (const slug of EXPECTED_SLUGS) {
   if (!html.includes(`<link rel="canonical" href="${SITE_URL}/tools/${slug}/"`)) {
     fail(`Tool ${slug} missing canonical link ${SITE_URL}/tools/${slug}/`);
   }
-  if (!html.includes('property="og:title"') || !html.includes('property="og:description"')) {
-    fail(`Tool ${slug} missing OpenGraph tags`);
+  if (!html.includes('property="og:title"') || !html.includes('property="og:description"') || !html.includes('property="og:image"')) {
+    fail(`Tool ${slug} missing OpenGraph tags or og:image`);
   }
   if (
     !sitemapXml.includes(`${SITE_URL}/tools/${slug}/`) ||

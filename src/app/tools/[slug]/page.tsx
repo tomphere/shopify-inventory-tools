@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { BookOpen, CheckCircle2, ChevronRight, Cpu, HelpCircle, Lock, ShieldCheck } from 'lucide-react';
 import {
   CATEGORY_MAP,
+  OG_IMAGE_URL,
   SITE_NAME,
   SITE_URL,
   STOCKGUARD_PRODUCT_URL,
@@ -40,11 +41,20 @@ export async function generateMetadata({
       url: canonicalUrl,
       siteName: SITE_NAME,
       type: 'website',
+      images: [
+        {
+          url: OG_IMAGE_URL,
+          width: 1200,
+          height: 630,
+          alt: tool.seoTitle,
+        },
+      ],
     },
     twitter: {
       card: 'summary_large_image',
       title: tool.seoTitle,
       description: tool.metaDescription,
+      images: [OG_IMAGE_URL],
     },
   };
 }

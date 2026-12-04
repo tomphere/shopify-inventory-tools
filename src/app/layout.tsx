@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
-import { SITE_NAME, SITE_URL } from '@/lib/constants';
+import { BASE_PATH, OG_IMAGE_URL, SITE_NAME, SITE_URL } from '@/lib/constants';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
+import { AnalyticsScripts } from '@/components/AnalyticsScripts';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -12,6 +13,10 @@ export const metadata: Metadata = {
   },
   description:
     '32 free, 100% browser-only Shopify inventory and CSV rescue tools: stop supplier N/A zero-out wipeouts, calculate shared-component bundle stock, forecast ROP/EOQ, and validate GTIN barcodes.',
+  icons: {
+    icon: `${BASE_PATH}/favicon.svg`,
+    shortcut: `${BASE_PATH}/favicon.svg`,
+  },
   alternates: {
     canonical: `${SITE_URL}/`,
   },
@@ -22,6 +27,21 @@ export const metadata: Metadata = {
     url: `${SITE_URL}/`,
     siteName: SITE_NAME,
     type: 'website',
+    images: [
+      {
+        url: OG_IMAGE_URL,
+        width: 1200,
+        height: 630,
+        alt: 'StockGuard Free Shopify Inventory & CSV Rescue Tools',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'StockGuard Free Shopify Tools — 32 CSV Rescue, Bundle & Inventory Calculators',
+    description:
+      '32 free browser-only Shopify CSV validators, zero-stock wipeout checkers, bundle BOM & ROP/EOQ calculators.',
+    images: [OG_IMAGE_URL],
   },
 };
 
@@ -33,6 +53,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+        <AnalyticsScripts />
         <Navbar />
         <main className="flex-1">{children}</main>
         <Footer />

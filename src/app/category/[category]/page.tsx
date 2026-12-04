@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ChevronRight, ShieldCheck } from 'lucide-react';
-import { CATEGORIES, CATEGORY_MAP, SITE_NAME, SITE_URL } from '@/lib/constants';
+import { CATEGORIES, CATEGORY_MAP, OG_IMAGE_URL, SITE_NAME, SITE_URL } from '@/lib/constants';
 import type { CategoryId } from '@/lib/types';
 import { getToolsByCategory, toToolCardItem } from '@/tools';
 import { ToolCard } from '@/components/ToolCard';
@@ -35,6 +35,20 @@ export async function generateMetadata({
       url: canonicalUrl,
       siteName: SITE_NAME,
       type: 'website',
+      images: [
+        {
+          url: OG_IMAGE_URL,
+          width: 1200,
+          height: 630,
+          alt: info.seoTitle,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: info.seoTitle,
+      description: info.metaDescription,
+      images: [OG_IMAGE_URL],
     },
   };
 }

@@ -2,16 +2,18 @@ import type { CategoryInfo } from './types';
 
 export const SITE_URL = 'https://tomphere.github.io/shopify-inventory-tools';
 export const BASE_PATH = '/shopify-inventory-tools';
+export const OG_IMAGE_URL = `${SITE_URL}/og-card.png`;
 export const STOCKGUARD_PRODUCT_URL = 'https://stockguard.fly.dev/product';
 export const STOCKGUARD_SITE_URL = STOCKGUARD_PRODUCT_URL;
 export const STOCKGUARD_SUPPORT_URL = 'https://stockguard.fly.dev/support';
 export const CONTACT_EMAIL = 'hello.blueoceanstar@gmail.com';
 export const SITE_NAME = 'StockGuard Free Shopify Tools';
 
-export function buildStockGuardUrl(campaignSlug: string): string {
-  return `${STOCKGUARD_PRODUCT_URL}?utm_source=free_tools&utm_medium=seo&utm_campaign=${encodeURIComponent(
+export function buildStockGuardUrl(campaignSlug: string, utmContent?: string): string {
+  const base = `${STOCKGUARD_PRODUCT_URL}?utm_source=free_tools&utm_medium=seo&utm_campaign=${encodeURIComponent(
     campaignSlug,
   )}`;
+  return utmContent ? `${base}&utm_content=${encodeURIComponent(utmContent)}` : base;
 }
 
 export const STOCKGUARD_PROOFS = [

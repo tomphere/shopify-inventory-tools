@@ -16,6 +16,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { getToolBySlug } from '@/tools';
+import { trackToolEvent } from '@/lib/analytics';
 import type { DiagnosticIssue, ToolRunResult } from '@/lib/types';
 import { StockGuardCtaCard } from './StockGuardCtaCard';
 
@@ -72,6 +73,13 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
       setResult(output);
       setDurationMs(elapsed);
       setIssueFilter('all');
+      const criticalCount = output.issues.filter((i) => i.severity === 'critical').length;
+      trackToolEvent('tool_diagnostic_run', {
+        tool_slug: slug,
+        risk_level: output.riskLevel,
+        issues_count: output.issues.length,
+        critical_count: criticalCount,
+      });
     } catch (err) {
       setErrorMsg(
         err instanceof Error
@@ -87,6 +95,7 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
       ...tool.sampleData,
     };
     setValues(merged);
+    trackToolEvent('tool_sample_loaded', { tool_slug: slug });
     executeTool(merged);
   };
 
@@ -143,12 +152,18 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+    trackToolEvent('tool_csv_downloaded', {
+      tool_slug: slug,
+      risk_level: result?.riskLevel,
+      issues_count: result?.issues.length,
+    });
   };
 
   const handleCopyCsv = async (content: string) => {
     try {
       await navigator.clipboard.writeText(content);
       setCopiedPrimary(true);
+      trackToolEvent('tool_csv_copied', { tool_slug: slug });
       setTimeout(() => setCopiedPrimary(false), 2000);
     } catch {
       // Fallback ignored if clipboard denied in non-HTTPS contexts
@@ -532,7 +547,23 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
           </div>
 
           {/* Contextual StockGuard Conversion Card right below report summary */}
-          <StockGuardCtaCard slug={tool.slug} hook={result.stockGuardHook} variant="inline" />
+          <StockGuardCtaCard
+            slug={tool.slug}
+            hook={result.stockGuardHook}
+            variant="inline"
+            liveAudit={{
+              riskLevel: result.riskLevel,
+              criticalCount: issueCounts.critical,
+              warningCount: issueCounts.warning,
+              totalIssues: result.issues.length,
+              headlineMetric: result.summaryMetrics[0]
+                ? {
+                    label: result.summaryMetrics[0].label,
+                    value: result.summaryMetrics[0].value,
+                  }
+                : undefined,
+            }}
+          />
 
           {/* Issues Table */}
           {result.issues.length > 0 && (
