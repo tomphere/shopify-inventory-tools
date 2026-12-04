@@ -85,6 +85,7 @@ const homeHtml = assertFileExists('index.html');
 const sitemapXml = assertFileExists('sitemap.xml');
 const robotsTxt = assertFileExists('robots.txt');
 assertFileExists('.nojekyll');
+assertFileExists('google4d70833c24660d95.html');
 
 if (!homeHtml.includes('<h1')) {
   fail('Homepage out/index.html missing <h1>');
