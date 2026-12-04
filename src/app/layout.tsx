@@ -5,6 +5,8 @@ import { Footer } from '@/components/Footer';
 import { AnalyticsScripts } from '@/components/AnalyticsScripts';
 import './globals.css';
 
+const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim();
+
 export const metadata: Metadata = {
   metadataBase: new URL('https://tomphere.github.io'),
   title: {
@@ -52,6 +54,25 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      <head>
+        {GA_MEASUREMENT_ID && (
+          <>
+            <script
+              async
+              src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA_MEASUREMENT_ID)}`}
+            />
+            <script
+              dangerouslySetInnerHTML={{
+                __html: `window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+window.gtag = gtag;
+gtag('js', new Date());
+gtag('config', '${GA_MEASUREMENT_ID}', { anonymize_ip: true });`,
+              }}
+            />
+          </>
+        )}
+      </head>
       <body className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
         <AnalyticsScripts />
         <Navbar />
