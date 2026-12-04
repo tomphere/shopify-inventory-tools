@@ -2,8 +2,9 @@ import type { CategoryInfo } from './types';
 
 export const SITE_URL = 'https://tomphere.github.io/shopify-inventory-tools';
 export const BASE_PATH = '/shopify-inventory-tools';
-export const STOCKGUARD_SITE_URL = 'https://stockguard.fly.dev';
 export const STOCKGUARD_PRODUCT_URL = 'https://stockguard.fly.dev/product';
+export const STOCKGUARD_SITE_URL = STOCKGUARD_PRODUCT_URL;
+export const STOCKGUARD_SUPPORT_URL = 'https://stockguard.fly.dev/support';
 export const CONTACT_EMAIL = 'hello.blueoceanstar@gmail.com';
 export const SITE_NAME = 'StockGuard Free Shopify Tools';
 

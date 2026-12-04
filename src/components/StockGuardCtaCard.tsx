@@ -6,7 +6,7 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
-import { STOCKGUARD_SITE_URL, buildStockGuardUrl } from '@/lib/constants';
+import { buildStockGuardUrl } from '@/lib/constants';
 import type { ToolRunResult } from '@/lib/types';
 
 export interface StockGuardCtaCardProps {
@@ -140,7 +140,7 @@ export function StockGuardCtaCard({
           </a>
 
           <a
-            href={STOCKGUARD_SITE_URL}
+            href={buildStockGuardUrl(`${slug}_pricing`)}
             target="_blank"
             rel="noopener noreferrer"
             className={

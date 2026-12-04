@@ -4,7 +4,7 @@ import {
   CATEGORIES,
   CONTACT_EMAIL,
   STOCKGUARD_PRODUCT_URL,
-  STOCKGUARD_SITE_URL,
+  STOCKGUARD_SUPPORT_URL,
   buildStockGuardUrl,
 } from '@/lib/constants';
 
@@ -81,12 +81,12 @@ export function Footer() {
               </li>
               <li>
                 <a
-                  href={STOCKGUARD_SITE_URL}
+                  href={STOCKGUARD_SUPPORT_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 text-slate-300 transition-colors hover:text-emerald-400"
                 >
-                  <span>StockGuard Home</span>
+                  <span>StockGuard Support &amp; Docs</span>
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               </li>

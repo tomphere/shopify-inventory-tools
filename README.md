@@ -4,7 +4,7 @@ A 100% browser-based, zero-upload SEO diagnostic toolkit of **32 interactive Sho
 
 - **Live Hub**: `https://tomphere.github.io/shopify-inventory-tools/`
 - **Product Landing Page**: `https://stockguard.fly.dev/product`
-- **Official Site**: `https://stockguard.fly.dev`
+- **Support & Docs**: `https://stockguard.fly.dev/support`
 - **Contact**: `hello.blueoceanstar@gmail.com`
 
 ---
