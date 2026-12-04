@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build && node scripts/verify-static-build.mjs",
+    "build": "next build && node scripts/generate-sitemaps.mjs && node scripts/verify-static-build.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

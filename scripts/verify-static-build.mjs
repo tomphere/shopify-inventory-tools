@@ -83,6 +83,8 @@ console.log('🔍 Verifying static Next.js export in ./out ...');
 // 1. Core files
 const homeHtml = assertFileExists('index.html');
 const sitemapXml = assertFileExists('sitemap.xml');
+const sitemapV2Xml = assertFileExists('sitemap-v2.xml');
+const sitemapTxt = assertFileExists('sitemap.txt');
 const robotsTxt = assertFileExists('robots.txt');
 assertFileExists('.nojekyll');
 assertFileExists('google4d70833c24660d95.html');
@@ -99,12 +101,18 @@ for (const slug of EXPECTED_SLUGS) {
   }
 }
 
-// 2. Verify robots.txt & sitemap.xml
-if (!robotsTxt.includes(`${SITE_URL}/sitemap.xml`)) {
-  fail(`robots.txt missing sitemap URL ${SITE_URL}/sitemap.xml`);
+// 2. Verify robots.txt & all sitemaps
+if (!robotsTxt.includes(`${SITE_URL}/sitemap.xml`) || !robotsTxt.includes(`${SITE_URL}/sitemap.txt`)) {
+  fail(`robots.txt missing sitemap URLs`);
 }
-if (!sitemapXml.includes(`${SITE_URL}/`)) {
-  fail(`sitemap.xml missing root URL ${SITE_URL}/`);
+for (const [label, body] of [
+  ['sitemap.xml', sitemapXml],
+  ['sitemap-v2.xml', sitemapV2Xml],
+  ['sitemap.txt', sitemapTxt],
+]) {
+  if (!body.includes(`${SITE_URL}/`)) {
+    fail(`${label} missing root URL ${SITE_URL}/`);
+  }
 }
 
 // 3. Verify 4 category pages
@@ -113,8 +121,8 @@ for (const cat of EXPECTED_CATEGORIES) {
   if (!catHtml.includes(`<link rel="canonical" href="${SITE_URL}/category/${cat}/"`)) {
     fail(`Category ${cat} missing canonical tag`);
   }
-  if (!sitemapXml.includes(`${SITE_URL}/category/${cat}/`)) {
-    fail(`sitemap.xml missing category ${cat}`);
+  if (!sitemapXml.includes(`${SITE_URL}/category/${cat}/`) || !sitemapTxt.includes(`${SITE_URL}/category/${cat}/`)) {
+    fail(`sitemaps missing category ${cat}`);
   }
   checkStaticAssetReferences(catHtml, `category/${cat}/index.html`);
 }
@@ -132,8 +140,12 @@ for (const slug of EXPECTED_SLUGS) {
   if (!html.includes('property="og:title"') || !html.includes('property="og:description"')) {
     fail(`Tool ${slug} missing OpenGraph tags`);
   }
-  if (!sitemapXml.includes(`${SITE_URL}/tools/${slug}/`)) {
-    fail(`sitemap.xml missing tool URL ${SITE_URL}/tools/${slug}/`);
+  if (
+    !sitemapXml.includes(`${SITE_URL}/tools/${slug}/`) ||
+    !sitemapV2Xml.includes(`${SITE_URL}/tools/${slug}/`) ||
+    !sitemapTxt.includes(`${SITE_URL}/tools/${slug}/`)
+  ) {
+    fail(`sitemaps missing tool URL ${SITE_URL}/tools/${slug}/`);
   }
 
   // Parse all JSON-LD blocks on the tool page
