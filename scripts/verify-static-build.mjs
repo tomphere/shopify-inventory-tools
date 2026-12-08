@@ -108,6 +108,9 @@ for (const slug of EXPECTED_SLUGS) {
 if (!robotsTxt.includes(`${SITE_URL}/sitemap.xml`) || !robotsTxt.includes(`${SITE_URL}/sitemap.txt`)) {
   fail(`robots.txt missing sitemap URLs`);
 }
+if (!robotsTxt.includes('User-agent: OAI-SearchBot')) {
+  fail(`robots.txt missing explicit OAI-SearchBot allow rule`);
+}
 for (const [label, body] of [
   ['sitemap.xml', sitemapXml],
   ['sitemap-v2.xml', sitemapV2Xml],

@@ -5,6 +5,9 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ClipboardPaste,
   Copy,
   Download,
   FileSpreadsheet,
@@ -12,11 +15,21 @@ import {
   Play,
   RotateCcw,
   ShieldAlert,
+  SlidersHorizontal,
+  Sparkles,
   Upload,
   Zap,
 } from 'lucide-react';
 import { getToolBySlug } from '@/tools';
 import { trackToolEvent } from '@/lib/analytics';
+import {
+  IMAGE_NOISE_EXEMPT_SLUGS,
+  RAW_PASSTHROUGH_SLUGS,
+  extractExpectedHeaders,
+  inspectCsvColumns,
+  prepareCsvWithMapping,
+  type CsvInspection,
+} from '@/lib/column-mapper';
 import type { DiagnosticIssue, ToolRunResult } from '@/lib/types';
 import { StockGuardCtaCard } from './StockGuardCtaCard';
 
@@ -25,6 +38,15 @@ export interface ToolWorkbenchProps {
 }
 
 type IssueFilter = 'all' | 'critical' | 'warning' | 'info';
+
+interface FieldMapperState {
+  open: boolean;
+  overrides: Record<string, string>;
+  skipImageNoise: boolean;
+  useEstimatedCogs: boolean;
+  estimatedCogsPct: number;
+  applySmartDefaults: boolean;
+}
 
 function buildInitialValues(slug: string): Record<string, string | number> {
   const tool = getToolBySlug(slug);
@@ -44,17 +66,64 @@ function buildInitialValues(slug: string): Record<string, string | number> {
   return init;
 }
 
+function createDefaultMapperState(slug: string): FieldMapperState {
+  return {
+    open: false,
+    overrides: {},
+    skipImageNoise: !IMAGE_NOISE_EXEMPT_SLUGS.has(slug),
+    useEstimatedCogs: true,
+    estimatedCogsPct: 35,
+    applySmartDefaults: true,
+  };
+}
+
 export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
   const tool = useMemo(() => getToolBySlug(slug), [slug]);
   const [values, setValues] = useState<Record<string, string | number>>(() =>
     buildInitialValues(slug),
   );
+  const [mapperStates, setMapperStates] = useState<Record<string, FieldMapperState>>({});
+  const [prepNotes, setPrepNotes] = useState<string[]>([]);
+  const [pasteNoticeField, setPasteNoticeField] = useState<string | null>(null);
   const [result, setResult] = useState<ToolRunResult | null>(null);
   const [durationMs, setDurationMs] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [issueFilter, setIssueFilter] = useState<IssueFilter>('all');
   const [copiedPrimary, setCopiedPrimary] = useState(false);
   const [dragFieldId, setDragFieldId] = useState<string | null>(null);
+
+  const isRawPassthrough = RAW_PASSTHROUGH_SLUGS.has(slug);
+
+  const expectedHeadersByField = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    if (!tool) return map;
+    for (const field of tool.inputs) {
+      if (field.type === 'csv') {
+        const sample = tool.sampleData[field.id];
+        map[field.id] = typeof sample === 'string' ? extractExpectedHeaders(sample) : [];
+      }
+    }
+    return map;
+  }, [tool]);
+
+  const inspectionsByField = useMemo(() => {
+    const out: Record<string, CsvInspection | null> = {};
+    if (!tool || isRawPassthrough) return out;
+    for (const field of tool.inputs) {
+      if (field.type !== 'csv') continue;
+      const raw = String(values[field.id] ?? '');
+      const expected = expectedHeadersByField[field.id] ?? [];
+      if (!raw.trim() || expected.length === 0) {
+        out[field.id] = null;
+        continue;
+      }
+      const mState = mapperStates[field.id] ?? createDefaultMapperState(slug);
+      out[field.id] = inspectCsvColumns(raw, expected, {
+        skipImageNoise: mState.skipImageNoise,
+      });
+    }
+    return out;
+  }, [tool, isRawPassthrough, values, expectedHeadersByField, mapperStates, slug]);
 
   if (!tool) {
     return (
@@ -64,11 +133,68 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
     );
   }
 
-  const executeTool = (nextValues: Record<string, string | number>) => {
+  const getMapperState = (fieldId: string): FieldMapperState =>
+    mapperStates[fieldId] ?? createDefaultMapperState(slug);
+
+  const updateMapperState = (fieldId: string, patch: Partial<FieldMapperState>) => {
+    setMapperStates((prev) => ({
+      ...prev,
+      [fieldId]: {
+        ...(prev[fieldId] ?? createDefaultMapperState(slug)),
+        ...patch,
+      },
+    }));
+  };
+
+  const executeTool = (
+    nextValues: Record<string, string | number>,
+    opts?: { bypassPrep?: boolean; customMapperStates?: Record<string, FieldMapperState> },
+  ) => {
     setErrorMsg(null);
+    const activeMapperStates = opts?.customMapperStates ?? mapperStates;
+    const preparedValues: Record<string, string | number> = { ...nextValues };
+    const notes: string[] = [];
+
+    if (!opts?.bypassPrep && !isRawPassthrough) {
+      for (const field of tool.inputs) {
+        if (field.type !== 'csv') continue;
+        const raw = String(nextValues[field.id] ?? '');
+        const expected = expectedHeadersByField[field.id] ?? [];
+        if (!raw.trim() || expected.length === 0) continue;
+
+        const mState = activeMapperStates[field.id] ?? createDefaultMapperState(slug);
+        const prepared = prepareCsvWithMapping(raw, expected, {
+          skipImageNoise: mState.skipImageNoise,
+          columnOverrides: mState.overrides,
+          useEstimatedCogs: mState.useEstimatedCogs,
+          estimatedCogsPct: mState.estimatedCogsPct,
+          applySmartDefaults: mState.applySmartDefaults,
+        });
+
+        if (prepared.transformed) {
+          preparedValues[field.id] = prepared.csv;
+          if (prepared.skippedNoiseRows > 0) {
+            notes.push(
+              `Skipped ${prepared.skippedNoiseRows} Shopify extra image row${
+                prepared.skippedNoiseRows === 1 ? '' : 's'
+              }`,
+            );
+          }
+          if (prepared.appliedAliases.length > 0) {
+            notes.push(`Mapped ${prepared.appliedAliases.slice(0, 3).join(', ')}`);
+          }
+          if (prepared.appliedFallbacks.length > 0) {
+            notes.push(`Smart defaults: ${prepared.appliedFallbacks.slice(0, 2).join(', ')}`);
+          }
+        }
+      }
+    }
+
+    setPrepNotes(notes);
+
     try {
       const start = performance.now();
-      const output = tool.run(nextValues);
+      const output = tool.run(preparedValues);
       const elapsed = Math.max(0.1, performance.now() - start);
       setResult(output);
       setDurationMs(elapsed);
@@ -84,7 +210,7 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'Unable to parse input data. Please verify CSV headers or load the sample data.',
+          : 'Unable to parse input data. Open the Column Mapper above to match your headers, or load the sample data.',
       );
     }
   };
@@ -95,12 +221,15 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
       ...tool.sampleData,
     };
     setValues(merged);
+    setMapperStates({});
     trackToolEvent('tool_sample_loaded', { tool_slug: slug });
-    executeTool(merged);
+    executeTool(merged, { bypassPrep: true });
   };
 
   const handleReset = () => {
     setValues(buildInitialValues(slug));
+    setMapperStates({});
+    setPrepNotes([]);
     setResult(null);
     setDurationMs(null);
     setErrorMsg(null);
@@ -114,23 +243,59 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
     }));
   };
 
+  const applyCsvInputAndMaybeRun = (fieldId: string, content: string) => {
+    const updated = { ...values, [fieldId]: content };
+    setValues(updated);
+
+    const expected = expectedHeadersByField[fieldId] ?? [];
+    const nextMapperStates = { ...mapperStates };
+    if (!isRawPassthrough && expected.length > 0 && content.trim()) {
+      const existing = nextMapperStates[fieldId] ?? createDefaultMapperState(slug);
+      const inspection = inspectCsvColumns(content, expected, {
+        skipImageNoise: existing.skipImageNoise,
+      });
+      nextMapperStates[fieldId] = {
+        ...existing,
+        overrides: {},
+        open: inspection.missingCount > 0 || inspection.costColumnNeedsFallback,
+      };
+      setMapperStates(nextMapperStates);
+    }
+
+    const csvFields = tool.inputs.filter((i) => i.type === 'csv');
+    const allCsvPopulated = csvFields.every((f) => String(updated[f.id] ?? '').trim().length > 0);
+    if (allCsvPopulated) {
+      executeTool(updated, { customMapperStates: nextMapperStates });
+    }
+  };
+
   const handleFileUpload = (fieldId: string, file: File | undefined) => {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       const content = typeof reader.result === 'string' ? reader.result : '';
-      const updated = { ...values, [fieldId]: content };
-      setValues(updated);
-      // Auto-run if all csv fields already have content or single-csv tool
-      const csvFields = tool.inputs.filter((i) => i.type === 'csv');
-      const allCsvPopulated = csvFields.every(
-        (f) => String(updated[f.id] ?? '').trim().length > 0,
-      );
-      if (allCsvPopulated) {
-        executeTool(updated);
-      }
+      applyCsvInputAndMaybeRun(fieldId, content);
     };
     reader.readAsText(file);
+  };
+
+  const handlePasteFromClipboard = async (fieldId: string) => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text.trim()) {
+        setErrorMsg(
+          'Your clipboard is empty. Copy cells from Excel, Google Sheets, or a CSV file first, then click Paste.',
+        );
+        return;
+      }
+      setPasteNoticeField(fieldId);
+      setTimeout(() => setPasteNoticeField(null), 2000);
+      applyCsvInputAndMaybeRun(fieldId, text);
+    } catch {
+      setErrorMsg(
+        'Browser clipboard access was blocked. Click directly inside the text box below and press Ctrl+V (or Cmd+V) to paste from Excel or Google Sheets.',
+      );
+    }
   };
 
   const handleDrop = (fieldId: string, e: DragEvent<HTMLDivElement>) => {
@@ -170,6 +335,19 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
     }
   };
 
+  const openAllColumnMappers = () => {
+    const next: Record<string, FieldMapperState> = { ...mapperStates };
+    for (const field of tool.inputs) {
+      if (field.type === 'csv') {
+        next[field.id] = {
+          ...(next[field.id] ?? createDefaultMapperState(slug)),
+          open: true,
+        };
+      }
+    }
+    setMapperStates(next);
+  };
+
   const filteredIssues: DiagnosticIssue[] = useMemo(() => {
     if (!result) return [];
     if (issueFilter === 'all') return result.issues;
@@ -186,6 +364,17 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
     };
   }, [result]);
 
+  const resultNeedsRecoveryHint = useMemo(() => {
+    if (!result) return false;
+    const text = `${result.headline} ${result.summary}`.toLowerCase();
+    return (
+      text.includes('missing required') ||
+      text.includes('no valid') ||
+      text.includes('0 rows') ||
+      text.includes('empty csv')
+    );
+  }, [result]);
+
   return (
     <div className="space-y-6">
       {/* Main Interactive Card */}
@@ -195,7 +384,11 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100/80 px-2.5 py-1 text-emerald-800">
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              100% Browser-Only · Zero Server Uploads
+              100% Browser-Only · Zero Uploads
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-100/80 px-2.5 py-1 text-sky-800">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              Native Shopify CSV &amp; Excel/Sheets Paste Ready
             </span>
             {durationMs !== null && (
               <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/70 px-2.5 py-1 text-slate-700">
@@ -289,7 +482,7 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
             </div>
           )}
 
-          {/* CSV Upload & Paste Fields */}
+          {/* CSV Upload, Direct Excel/Sheets Paste & Smart Column Mapper */}
           <div
             className={
               tool.inputs.filter((i) => i.type === 'csv').length > 1
@@ -305,6 +498,8 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
                 const rowEstimate = currentText.trim()
                   ? Math.max(0, currentText.trim().split(/\r?\n/).length - 1)
                   : 0;
+                const inspection = inspectionsByField[field.id] ?? null;
+                const mState = getMapperState(field.id);
 
                 return (
                   <div
@@ -315,13 +510,13 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
                     }}
                     onDragLeave={() => setDragFieldId(null)}
                     onDrop={(e) => handleDrop(field.id, e)}
-                    className={`rounded-xl border transition-colors p-3.5 ${
+                    className={`rounded-xl border transition-colors p-3.5 space-y-2.5 ${
                       isDragging
                         ? 'border-emerald-500 bg-emerald-50/70'
                         : 'border-slate-200 bg-slate-50/40'
                     }`}
                   >
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <label
                         htmlFor={`csv-${field.id}`}
                         className="flex items-center gap-1.5 text-sm font-semibold text-slate-900"
@@ -335,18 +530,38 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
                         )}
                       </label>
 
-                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-emerald-400 hover:text-emerald-800">
-                        <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Upload .CSV</span>
-                        <input
-                          type="file"
-                          accept=".csv,.tsv,.txt"
-                          className="sr-only"
-                          onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                            handleFileUpload(field.id, e.target.files?.[0])
-                          }
-                        />
-                      </label>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handlePasteFromClipboard(field.id)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-emerald-400 hover:text-emerald-800"
+                        >
+                          {pasteNoticeField === field.id ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                              <span>Pasted!</span>
+                            </>
+                          ) : (
+                            <>
+                              <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Paste Excel / Sheets</span>
+                            </>
+                          )}
+                        </button>
+
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-emerald-400 hover:text-emerald-800">
+                          <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Upload .CSV / .TSV</span>
+                          <input
+                            type="file"
+                            accept=".csv,.tsv,.txt"
+                            className="sr-only"
+                            onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                              handleFileUpload(field.id, e.target.files?.[0])
+                            }
+                          />
+                        </label>
+                      </div>
                     </div>
 
                     <textarea
@@ -356,13 +571,227 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
                       onChange={(e) => handleFieldChange(field.id, e.target.value)}
                       placeholder={
                         field.placeholder ??
-                        'Paste CSV content here or drag & drop a .csv file (100% private in browser)...'
+                        'Drop raw Shopify products_export.csv / inventory_export.csv or paste directly from Excel / Google Sheets (Tab or Comma)...'
                       }
                       spellCheck={false}
                       className="w-full rounded-lg border border-slate-300 bg-white p-3 font-mono text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                     />
+
+                    {/* Zero-Prep Format Detection & Visual Column Mapper */}
+                    {inspection && inspection.sourceHeaders.length > 0 && (
+                      <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium">
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
+                              {inspection.format.label}
+                            </span>
+                            {inspection.skippedNoiseRows > 0 && (
+                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">
+                                Auto-skipped {inspection.skippedNoiseRows} Shopify extra image row
+                                {inspection.skippedNoiseRows === 1 ? '' : 's'}
+                              </span>
+                            )}
+                            {inspection.aliasCount > 0 && (
+                              <span className="rounded-full bg-sky-100 px-2 py-0.5 text-sky-800">
+                                Auto-mapped {inspection.aliasCount} Shopify/ERP col
+                                {inspection.aliasCount === 1 ? '' : 's'}
+                              </span>
+                            )}
+                            {inspection.missingCount > 0 && (
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">
+                                {inspection.missingCount} column
+                                {inspection.missingCount === 1 ? '' : 's'} using smart fallback
+                              </span>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => updateMapperState(field.id, { open: !mState.open })}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-emerald-400 hover:text-emerald-800"
+                          >
+                            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>
+                              Map Columns ({inspection.exactCount + inspection.aliasCount}/
+                              {inspection.mappings.length})
+                            </span>
+                            {mState.open ? (
+                              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+
+                        {mState.open && (
+                          <div className="border-t border-slate-100 pt-3 space-y-3">
+                            <p className="text-xs text-slate-600">
+                              No need to rename headers in Excel. Match your file&apos;s columns
+                              below or rely on smart defaults, then click{' '}
+                              <strong>Apply &amp; Re-Run</strong>.
+                            </p>
+
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                              {inspection.mappings.map((m) => {
+                                const currentSelection =
+                                  mState.overrides[m.expected] !== undefined
+                                    ? mState.overrides[m.expected]
+                                    : m.matchedSource;
+                                return (
+                                  <div
+                                    key={m.expected}
+                                    className="flex flex-col gap-1 rounded-lg border border-slate-200 bg-slate-50/70 p-2"
+                                  >
+                                    <div className="flex items-center justify-between gap-1 text-[11px]">
+                                      <span className="font-semibold text-slate-800">
+                                        {m.expected}
+                                      </span>
+                                      <span
+                                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                          currentSelection
+                                            ? m.status === 'exact' &&
+                                              mState.overrides[m.expected] === undefined
+                                              ? 'bg-emerald-100 text-emerald-800'
+                                              : 'bg-sky-100 text-sky-800'
+                                            : 'bg-amber-100 text-amber-800'
+                                        }`}
+                                      >
+                                        {currentSelection
+                                          ? m.status === 'exact' &&
+                                            mState.overrides[m.expected] === undefined
+                                            ? 'Matched'
+                                            : 'Mapped'
+                                          : m.isCostField && inspection.hasPriceColumn
+                                            ? `Est. ${mState.estimatedCogsPct}% COGS`
+                                            : m.smartDefault
+                                              ? `Default: ${m.smartDefault.value}`
+                                              : 'Unmapped'}
+                                      </span>
+                                    </div>
+                                    <select
+                                      aria-label={`Map column for ${m.expected}`}
+                                      value={currentSelection}
+                                      onChange={(e) =>
+                                        updateMapperState(field.id, {
+                                          overrides: {
+                                            ...mState.overrides,
+                                            [m.expected]: e.target.value,
+                                          },
+                                        })
+                                      }
+                                      className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none"
+                                    >
+                                      <option value="">
+                                        — Use smart fallback / leave blank —
+                                      </option>
+                                      {inspection.sourceHeaders.map((src) => (
+                                        <option key={src} value={src}>
+                                          {src}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {/* Smart Fallback Controls (Noise Filter + Estimated COGS % Slider + Smart Defaults) */}
+                            <div className="flex flex-col gap-2.5 rounded-lg border border-emerald-200/80 bg-emerald-50/40 p-3 text-xs text-slate-700">
+                              {!IMAGE_NOISE_EXEMPT_SLUGS.has(slug) && (
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={mState.skipImageNoise}
+                                    onChange={(e) =>
+                                      updateMapperState(field.id, {
+                                        skipImageNoise: e.target.checked,
+                                      })
+                                    }
+                                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                  />
+                                  <span>
+                                    Auto-skip Shopify extra image rows (rows with{' '}
+                                    <code>Image Src</code> only and blank SKU/Price)
+                                  </span>
+                                </label>
+                              )}
+
+                              {inspection.costColumnNeedsFallback && (
+                                <div className="space-y-1.5 pt-1">
+                                  <label className="flex items-center justify-between gap-2 cursor-pointer font-medium text-slate-800">
+                                    <span className="flex items-center gap-2">
+                                      <input
+                                        type="checkbox"
+                                        checked={mState.useEstimatedCogs}
+                                        onChange={(e) =>
+                                          updateMapperState(field.id, {
+                                            useEstimatedCogs: e.target.checked,
+                                          })
+                                        }
+                                        className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                      />
+                                      <span>
+                                        Estimate missing <code>Cost per item</code> / COGS from
+                                        Price:
+                                      </span>
+                                    </span>
+                                    <span className="rounded bg-emerald-600 px-2 py-0.5 font-mono text-[11px] font-bold text-white">
+                                      {mState.estimatedCogsPct}% of Price
+                                    </span>
+                                  </label>
+                                  {mState.useEstimatedCogs && (
+                                    <input
+                                      type="range"
+                                      min={5}
+                                      max={85}
+                                      step={5}
+                                      value={mState.estimatedCogsPct}
+                                      onChange={(e) =>
+                                        updateMapperState(field.id, {
+                                          estimatedCogsPct: Number(e.target.value),
+                                        })
+                                      }
+                                      className="w-full accent-emerald-600"
+                                    />
+                                  )}
+                                </div>
+                              )}
+
+                              <label className="flex items-center gap-2 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={mState.applySmartDefaults}
+                                  onChange={(e) =>
+                                    updateMapperState(field.id, {
+                                      applySmartDefaults: e.target.checked,
+                                    })
+                                  }
+                                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                />
+                                <span>
+                                  Fill unmapped planning columns (Lead Time, Daily Sales, etc.) with
+                                  editable Shopify store defaults
+                                </span>
+                              </label>
+
+                              <div className="flex justify-end pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => executeTool(values)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                                >
+                                  <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                                  <span>Apply Mapping &amp; Re-Run</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {field.helperText && (
-                      <p className="mt-1.5 text-xs text-slate-500">{field.helperText}</p>
+                      <p className="text-xs text-slate-500">{field.helperText}</p>
                     )}
                   </div>
                 );
@@ -370,16 +799,34 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
           </div>
 
           {errorMsg && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-              {errorMsg}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+              <span>{errorMsg}</span>
+              <div className="flex items-center gap-2">
+                {!isRawPassthrough && (
+                  <button
+                    type="button"
+                    onClick={openAllColumnMappers}
+                    className="rounded-lg border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+                  >
+                    Open Column Mapper
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleLoadSample}
+                  className="rounded-lg bg-amber-500 px-3 py-1 text-xs font-bold text-slate-950 hover:bg-amber-400"
+                >
+                  Load Sample CSV
+                </button>
+              </div>
             </div>
           )}
 
           {/* Primary Execute CTA */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <p className="text-xs text-slate-500">
-              Tip: Click <strong>Load Sample Faulty CSV</strong> above to inspect real Shopify errors
-              before uploading your own export.
+              Drop raw Shopify <code>products_export.csv</code> / <code>inventory_export.csv</code>,
+              paste directly from Excel/Sheets, or click <strong>Load Sample</strong> above.
             </p>
             <button
               type="button"
@@ -392,6 +839,50 @@ export function ToolWorkbench({ slug }: ToolWorkbenchProps) {
           </div>
         </div>
       </div>
+
+      {/* Zero-Prep Auto-Normalization Summary Banner */}
+      {prepNotes.length > 0 && result && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/80 px-4 py-2.5 text-xs text-sky-900">
+          <div className="flex flex-wrap items-center gap-2">
+            <Sparkles className="h-4 w-4 shrink-0 text-sky-600" aria-hidden="true" />
+            <span className="font-semibold">Zero-Prep Auto-Adapter:</span>
+            <span>{prepNotes.join(' · ')}</span>
+          </div>
+          <button
+            type="button"
+            onClick={openAllColumnMappers}
+            className="font-semibold text-sky-800 underline hover:text-sky-950"
+          >
+            Adjust Column Mapping
+          </button>
+        </div>
+      )}
+
+      {/* Actionable Recovery Bar if tool reported missing columns / 0 rows */}
+      {resultNeedsRecoveryHint && !isRawPassthrough && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-950">
+          <span>
+            <strong>Columns didn&apos;t line up automatically?</strong> Don&apos;t edit Excel—click{' '}
+            <strong>Map Columns</strong> to pick which columns match your export in 5 seconds.
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={openAllColumnMappers}
+              className="rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
+            >
+              Open Column Mapper
+            </button>
+            <button
+              type="button"
+              onClick={handleLoadSample}
+              className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+            >
+              Try Sample Data
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Diagnostic Output Section */}
       {result && (

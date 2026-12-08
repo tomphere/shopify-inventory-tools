@@ -411,3 +411,126 @@ export function formatNumber(val: number, decimals = 0): string {
     maximumFractionDigits: decimals,
   });
 }
+
+export type NativeInputFormat =
+  | 'shopify_products'
+  | 'shopify_inventory'
+  | 'excel_sheets_tsv'
+  | 'semicolon_csv'
+  | 'generic_csv';
+
+export interface DetectedDataFormat {
+  format: NativeInputFormat;
+  label: string;
+}
+
+const SHOPIFY_VARIANT_CONTENT_HEADERS = [
+  'Title',
+  'Variant SKU',
+  'SKU',
+  'Option1 Value',
+  'Option2 Value',
+  'Option3 Value',
+  'Variant Price',
+  'Price',
+  'Variant Compare At Price',
+  'Variant Inventory Qty',
+  'Available',
+  'On hand',
+  'Variant Barcode',
+  'Barcode',
+  'Cost per item',
+  'Variant Grams',
+];
+
+/**
+ * Shopify's native products_export.csv includes extra rows per product solely for
+ * gallery images (Handle + Image Src / Image Position, while Title, SKU, Option1 Value,
+ * Price, Cost per item, and Inventory Qty are all blank). Skipping these rows prevents
+ * false "missing SKU" / "$0 price" / zero-stock errors when merchants drag raw exports.
+ */
+export function isShopifyExtraImageNoiseRow(
+  row: Record<string, string>,
+  headers: string[],
+): boolean {
+  const handleCol = findColumn(headers, ['Handle', 'Product Handle']);
+  const imageCol = findColumn(headers, ['Image Src', 'Image Position', 'Image Alt Text']);
+  if (!handleCol || !imageCol) return false;
+
+  const hasImageSignal =
+    Boolean(getCell(row, headers, ['Image Src'])) ||
+    Boolean(getCell(row, headers, ['Image Position'])) ||
+    Boolean(getCell(row, headers, ['Image Alt Text']));
+  if (!hasImageSignal) return false;
+
+  for (const candidate of SHOPIFY_VARIANT_CONTENT_HEADERS) {
+    const col = findColumn(headers, [candidate]);
+    if (col && (row[col] ?? '').trim() !== '') {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export function filterShopifyImageNoiseRows(parsed: ParsedCsv): {
+  rows: Record<string, string>[];
+  skippedNoiseRows: number;
+} {
+  if (parsed.rows.length === 0) {
+    return { rows: [], skippedNoiseRows: 0 };
+  }
+  const kept: Record<string, string>[] = [];
+  let skippedNoiseRows = 0;
+
+  for (const row of parsed.rows) {
+    if (isShopifyExtraImageNoiseRow(row, parsed.headers)) {
+      skippedNoiseRows++;
+    } else {
+      kept.push(row);
+    }
+  }
+
+  return { rows: kept, skippedNoiseRows };
+}
+
+export function detectNativeExportFormat(parsed: ParsedCsv): DetectedDataFormat {
+  const normSet = new Set(parsed.headers.map(normalizeHeader));
+
+  const hasShopifyProductCols =
+    normSet.has('handle') &&
+    (normSet.has('variant_sku') ||
+      normSet.has('variant_price') ||
+      normSet.has('image_src') ||
+      normSet.has('cost_per_item') ||
+      normSet.has('option1_value'));
+
+  const hasShopifyInventoryCols =
+    normSet.has('handle') &&
+    (normSet.has('on_hand') ||
+      (normSet.has('available') && (normSet.has('location') || normSet.has('committed'))));
+
+  if (parsed.delimiter === '\t') {
+    if (hasShopifyProductCols) {
+      return { format: 'excel_sheets_tsv', label: 'Excel / Google Sheets Paste (Shopify Product Columns)' };
+    }
+    if (hasShopifyInventoryCols) {
+      return { format: 'excel_sheets_tsv', label: 'Excel / Google Sheets Paste (Shopify Inventory Columns)' };
+    }
+    return { format: 'excel_sheets_tsv', label: 'Excel / Google Sheets TSV Paste' };
+  }
+
+  if (hasShopifyProductCols) {
+    return { format: 'shopify_products', label: 'Native Shopify products_export.csv' };
+  }
+
+  if (hasShopifyInventoryCols) {
+    return { format: 'shopify_inventory', label: 'Native Shopify inventory_export.csv' };
+  }
+
+  if (parsed.delimiter === ';') {
+    return { format: 'semicolon_csv', label: 'European Semicolon-Delimited CSV' };
+  }
+
+  return { format: 'generic_csv', label: 'Standard CSV' };
+}

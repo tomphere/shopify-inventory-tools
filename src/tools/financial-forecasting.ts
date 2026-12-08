@@ -1163,7 +1163,7 @@ const ropCalculatorTool: ToolDefinition = {
       const currentAvailable = parseCellNumber(
         row,
         parsed.headers,
-        ['Current Available', 'Available', 'On Hand', 'Current Stock'],
+        ['Current Available', 'Available', 'On Hand', 'Current Stock', 'Variant Inventory Qty'],
         sku,
         'Current Available',
         issues,
@@ -1576,7 +1576,7 @@ const eoqCalculatorTool: ToolDefinition = {
     }
 
     const hasDemand = Boolean(findColumn(parsed.headers, ['Annual Demand Units', 'Annual Demand', 'Demand']));
-    const hasCost = Boolean(findColumn(parsed.headers, ['Unit Cost', 'COGS', 'Cost']));
+    const hasCost = Boolean(findColumn(parsed.headers, ['Unit Cost', 'Cost Per Item', 'COGS', 'Cost']));
     if (!hasDemand && !hasCost) {
       return buildMissingColumnsResult({
         expectedColumns: [
@@ -1645,7 +1645,7 @@ const eoqCalculatorTool: ToolDefinition = {
       const unitCost = parseCellNumber(
         row,
         parsed.headers,
-        ['Unit Cost', 'COGS', 'Cost Per Unit', 'Cost'],
+        ['Unit Cost', 'Cost Per Item', 'COGS', 'Cost Per Unit', 'Cost'],
         sku,
         'Unit Cost',
         issues,
@@ -2082,7 +2082,7 @@ const deadStockCalculatorTool: ToolDefinition = {
     }
 
     const hasUnits = Boolean(findColumn(parsed.headers, ['Units On Hand', 'On Hand', 'Available', 'Qty']));
-    const hasCost = Boolean(findColumn(parsed.headers, ['Unit Cost', 'COGS', 'Cost']));
+    const hasCost = Boolean(findColumn(parsed.headers, ['Unit Cost', 'Cost Per Item', 'COGS', 'Cost']));
     if (!hasUnits && !hasCost) {
       return buildMissingColumnsResult({
         expectedColumns: [
@@ -2138,7 +2138,7 @@ const deadStockCalculatorTool: ToolDefinition = {
       const unitsOnHand = parseCellNumber(
         row,
         parsed.headers,
-        ['Units On Hand', 'On Hand', 'Available', 'Units'],
+        ['Units On Hand', 'On Hand', 'Available', 'Variant Inventory Qty', 'Units'],
         sku,
         'Units On Hand',
         issues,
@@ -3317,7 +3317,9 @@ const dsiCalculatorTool: ToolDefinition = {
       });
     }
 
-    const hasOnHand = Boolean(findColumn(parsed.headers, ['Units On Hand', 'On Hand', 'Available']));
+    const hasOnHand = Boolean(
+      findColumn(parsed.headers, ['Units On Hand', 'On Hand', 'Available', 'Variant Inventory Qty']),
+    );
     const has30dCogs = Boolean(findColumn(parsed.headers, ['Last 30d COGS', '30d COGS', 'COGS']));
     const has30dUnits = Boolean(findColumn(parsed.headers, ['Last 30d Units Sold', '30d Units Sold', 'Units Sold']));
     if (!hasOnHand && !has30dCogs && !has30dUnits) {
@@ -3375,7 +3377,7 @@ const dsiCalculatorTool: ToolDefinition = {
       const unitsOnHand = parseCellNumber(
         row,
         parsed.headers,
-        ['Units On Hand', 'On Hand', 'Available', 'Units'],
+        ['Units On Hand', 'On Hand', 'Available', 'Variant Inventory Qty', 'Units'],
         sku,
         'Units On Hand',
         issues,
@@ -3383,7 +3385,7 @@ const dsiCalculatorTool: ToolDefinition = {
       const unitCost = parseCellNumber(
         row,
         parsed.headers,
-        ['Unit Cost', 'Cost Per Unit', 'Cost'],
+        ['Unit Cost', 'Cost Per Item', 'Cost Per Unit', 'Cost'],
         sku,
         'Unit Cost',
         issues,
