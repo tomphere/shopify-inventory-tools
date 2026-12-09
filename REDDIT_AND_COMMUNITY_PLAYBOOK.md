@@ -1,5 +1,11 @@
 # StockGuard Organic Reddit & Shopify Community Distribution Playbook (All 32 Free Tools)
 
+> **⚠️ HARD ACCOUNT-SAFETY GATE (Added 2026-12-09 — MANDATORY BEFORE ANY USE):**
+> - **DO NOT use external-link reply templates or paste long-form blocks on new/unaged accounts** (Discourse Trust Level 0, Reddit low-Karma `<10–20` or new accounts, or accounts operating behind shared commercial VPN IPs). Pasting long link-bearing replies on unaged accounts immediately triggers automated spam filters (`New account on hold` / `Post hidden by staff` / shadowbans).
+> - **When any account is suspended or on silent review (`on hold`)**: strictly pause all posting on that platform and **NEVER create alt accounts** to bypass holds or restrictions.
+> - **Only after an account is explicitly cleared and aged (TL1+ / 20+ Karma)**: the first 5–10 replies must be **short, plain-text, zero-link, and manually typed** answers before ever mentioning any tool URL.
+> - The daily automated community radar task was retired on 2026-12-09; use this playbook strictly for manual, high-trust, value-first troubleshooting.
+
 > **Purpose:** High-trust, zero-spam community distribution guide for acquiring Shopify merchants organically across Reddit, the Shopify Community forums, Facebook merchant groups, and Shopify operator Slack/Discord channels.  
 > **Hub URL:** `https://tomphere.github.io/shopify-inventory-tools/`  
 > **Core Positioning:** 100% client-side browser diagnostics (zero server uploads, `<50ms` execution, instant patched CSV exports) backed by **StockGuard** (`https://stockguard.fly.dev/product`) — featuring a **$0 Sandbox Plan Forever**, **20% Zero-Out Circuit Breaker**, **1-Click Rollback & Zero-Write Uninstall**, **Shared-Component Bundle Sync**, and **Multi-Location Move Restock** (Starter `$19/mo` · Growth `$39/mo` · Pro `$79/mo` · 14-Day Free Trial).
