@@ -75,7 +75,7 @@ describe('StockGuard 32-Tool Suite End-to-End Audit', () => {
       expect(result.stockGuardHook.headline.length).toBeGreaterThan(10);
       expect(result.stockGuardHook.body.length).toBeGreaterThan(20);
       expect(buildStockGuardUrl(slug)).toBe(
-        `https://stockguard.fly.dev/product?utm_source=free_tools&utm_medium=seo&utm_campaign=${slug}`,
+        `https://apps.shopify.com/stockguard-5?utm_source=free_tools&utm_medium=seo&utm_campaign=${slug}`,
       );
     },
   );

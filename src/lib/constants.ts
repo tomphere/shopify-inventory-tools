@@ -3,8 +3,8 @@ import type { CategoryInfo } from './types';
 export const SITE_URL = 'https://tomphere.github.io/shopify-inventory-tools';
 export const BASE_PATH = '/shopify-inventory-tools';
 export const OG_IMAGE_URL = `${SITE_URL}/og-card.png`;
-export const STOCKGUARD_PRODUCT_URL = 'https://stockguard.fly.dev/product';
-export const STOCKGUARD_SITE_URL = STOCKGUARD_PRODUCT_URL;
+export const STOCKGUARD_PRODUCT_URL = 'https://apps.shopify.com/stockguard-5';
+export const STOCKGUARD_SITE_URL = 'https://stockguard.fly.dev/product';
 export const STOCKGUARD_SUPPORT_URL = 'https://stockguard.fly.dev/support';
 export const CONTACT_EMAIL = 'hello.blueoceanstar@gmail.com';
 export const SITE_NAME = 'StockGuard Free Shopify Tools';
@@ -18,9 +18,9 @@ export function buildStockGuardUrl(campaignSlug: string, utmContent?: string): s
 
 export const STOCKGUARD_PROOFS = [
   'Free $0 Sandbox Plan Forever (Unlimited Dry-Run Previews)',
-  '20% Zero-Out Circuit Breaker (Blocks Supplier N/A & Blank Wipeouts)',
-  'Immutable Pre-Sync Snapshots & 1-Click Rollback + Zero-Write Uninstall',
-  'Real-Time Shared-Component Bundle Sync & Multi-Location Move Restock (Starter $19 · Growth $39 · Pro $79/mo · 14-Day Free Trial)',
+  '1-Click SKU Auto-Match + 24/7 Google Sheets & Scheduled CSV Auto-Sync',
+  '20% Zero-Out Circuit Breaker & Visual Column Mapper (Blocks N/A Wipeouts)',
+  'Immutable Pre-Sync Snapshots, 1-Click Rollback & Zero-Write Uninstall (14-Day Free Trial)',
 ] as const;
 
 export const CATEGORIES: CategoryInfo[] = [
